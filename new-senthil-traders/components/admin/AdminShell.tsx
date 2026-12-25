@@ -21,6 +21,10 @@ import {
   ChevronRight,
   ExternalLink,
   Sprout,
+  Boxes,
+  IndianRupee,
+  Warehouse,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ToastProvider } from '@/components/ui/toast';
@@ -44,6 +48,8 @@ const navGroups = [
     label: 'Catalogue',
     items: [
       { href: '/admin/products', label: 'Products', icon: Package },
+      { href: '/admin/variants', label: 'Variants & Packs', icon: Boxes },
+      { href: '/admin/pricing', label: 'Pricing', icon: IndianRupee },
       { href: '/admin/categories', label: 'Categories', icon: FolderTree },
       { href: '/admin/translations', label: 'Translations', icon: Languages },
       { href: '/admin/media', label: 'Media Library', icon: ImageIcon },
@@ -52,6 +58,8 @@ const navGroups = [
   {
     label: 'Operations',
     items: [
+      { href: '/admin/inventory', label: 'Inventory', icon: Warehouse },
+      { href: '/admin/reports', label: 'Import / Reports', icon: FileSpreadsheet },
       { href: '/admin/enquiries', label: 'Enquiries', icon: MessageSquare },
       { href: '/admin/orders', label: 'Orders', icon: ShoppingCart },
     ],

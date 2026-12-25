@@ -238,6 +238,32 @@ export interface Dictionary {
     submitting: string;
     successTitle: string;
     successBody: string;
+    dispatch: {
+      title: string;
+      subtitle: string;
+      channels: {
+        whatsapp: string;
+        email: string;
+        sms: string;
+        none: string;
+      };
+      submitVia: {
+        whatsapp: string;
+        email: string;
+        sms: string;
+        none: string;
+      };
+      directActionsTitle: string;
+      directActionsBody: string;
+      sendWhatsApp: string;
+      sendEmail: string;
+      sendSms: string;
+      callNow: string;
+      copyDetails: string;
+      copied: string;
+      popupHint: string;
+      summaryTitle: string;
+    };
     unconfiguredTitle: string;
     unconfiguredBody: string;
     errorFallback: string;

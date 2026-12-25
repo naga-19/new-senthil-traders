@@ -1,8 +1,8 @@
-# New Senthil Traders — Website & Supabase Backend (Phase 1 + Phase 2)
+# New Senthil Traders — Website, Admin & Inventory Platform (Phase 1–4)
 
-A responsive, trilingual (**English**, **Tamil**, **Malayalam**) agricultural business website built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS**, **Lucide React**, and **Supabase** (PostgreSQL, Auth, Storage, RLS, Zod).
+A responsive, trilingual (**English**, **Tamil**, **Malayalam**) agricultural business website and admin/inventory platform built with **Next.js 15 (App Router)**, **TypeScript**, **Tailwind CSS**, **Lucide React**, and **Supabase** (PostgreSQL, Auth, Storage, RLS, Zod).
 
-> **Important Integration Status:** A dedicated **New Senthil Traders** Supabase project has not yet been connected (the connected MCP account only contains an unrelated project, `Srn-web`, which was intentionally left untouched). All migrations, RLS policies, storage bucket definitions, typed clients, repositories, API routes, and frontend integrations are implemented and verified locally, with safe `local-fallback` catalogue mode until `.env.local` points to your dedicated Supabase project.
+> **Integration Status:** Connected to the dedicated **New Senthil Traders** Supabase project (`bzbqcqnjukxcpxvabnwa`, `ap-south-1`). Unrelated project `Srn-web` is untouched. Migrations `001`–`010` are applied. Demo products, variants, and zero-stock placeholders are marked as demo data until replaced with verified pricing, opening stock, and uploaded product photographs.
 
 ---
 
@@ -38,7 +38,12 @@ Run these SQL migrations **in order** inside your dedicated New Senthil Traders 
 3. `supabase/migrations/003_phase2_schema_alignment.sql` — Idempotently aligns all 9 required Phase 2 tables without duplicate tables (`category_translations`, `email`/`updated_at` on `profiles`, `language_code`/`specifications` on `product_translations`, `alt_text`/`is_primary` on `product_images`, `customer_name`/`product_id`/`language_code` on `enquiries`, `language_code`/`description`/`content` on `site_content`, `id`/`setting_key`/`setting_value` on `site_settings`), plus constraints, triggers (`set_updated_at`, `handle_new_user`), and FK/query indexes
 4. `supabase/migrations/004_storage_and_rls_hardening.sql` — Moves `is_admin()` helper into non-exposed `private` schema, enforces explicit `TO anon` / `TO authenticated` RLS policies across all tables, sets explicit `GRANT` / `REVOKE` permissions, prevents role escalation on `profiles`, and configures the 3 Storage buckets + upload policies
 5. `supabase/migrations/005_phase2_demo_seed.sql` — Clearly labeled **DEMO DATA** seeding 6 categories, 18 category translations, 6 products (`price = NULL`), 18 product translations, storage-relative `product_images` paths, baseline `site_content`, and unverified `site_settings`
-6. `supabase/tests/rls_and_schema_tests.sql` — Transactional verification script (`BEGIN ... ROLLBACK`) to test tables, RLS, constraints, storage buckets, and `anon` read/insert/denied-mutation behavior live in Postgres
+6. `supabase/migrations/006_fix_rls_anon_policies_and_advisors.sql` — Splits `TO anon` / `TO authenticated` SELECT policies, fixes legacy `public.is_admin()` warnings, and adds missing FK indexes
+7. `supabase/migrations/007_revoke_anon_mutations.sql` — Explicitly revokes write grants (`INSERT`/`UPDATE`/`DELETE`/`TRUNCATE`) from `anon` on catalog and config tables
+8. `supabase/migrations/008_phase3_admin_audit_and_fields.sql` — Adds immutable `admin_activity_logs`, active-user admin check, SEO fields, and extended enquiry statuses
+9. `supabase/migrations/009_phase4_variants_pricing_inventory.sql` — Adds `packaging_types`, `product_variants` (with trigger-synced `stock_status`), `product_prices`, immutable `product_price_history`, `inventory` (with generated stored `available_quantity`), immutable `inventory_transactions`, atomic RPCs `public.record_inventory_transaction(...)` and `public.set_variant_price(...)`, and strict RLS hiding `cost`/`min_selling` prices and inventory tables from public users
+10. `supabase/migrations/010_phase4_demo_variants.sql` — Clearly labeled **DEMO DATA** seeding 5 packaging types, 9 demo variants, and 9 zero-stock inventory rows (no fabricated real prices or stock counts)
+11. `supabase/tests/rls_and_schema_tests.sql` — Transactional verification script (`BEGIN ... ROLLBACK`) to test tables, RLS, constraints, storage buckets, and `anon` read/insert/denied-mutation behavior live in Postgres
 
 ### Storage Buckets
 | Bucket | Access | Max Size | Allowed MIME Types |
@@ -66,6 +71,7 @@ Copy `.env.example` to `.env.local`. **Never commit `.env.local` or expose `SUPA
 | `NEXT_PUBLIC_BUSINESS_PHONE` | Public (optional) | Verified phone number |
 | `NEXT_PUBLIC_BUSINESS_EMAIL` | Public (optional) | Verified email address |
 | `NEXT_PUBLIC_BUSINESS_ADDRESS` | Public (optional) | Verified physical address |
+| `NEXT_PUBLIC_GOOGLE_MAPS_URL` | Public (optional) | Verified Google Maps share link (e.g. `https://maps.app.goo.gl/...`) |
 | `NEXT_PUBLIC_GOOGLE_MAPS_EMBED_URL` | Public (optional) | Verified `https://www.google.com/maps/embed...` URL |
 
 ---
@@ -121,17 +127,45 @@ All admin routes are protected by **both** `middleware.ts` (Supabase SSR cookie 
 ```bash
 npm run test:phase2  # SQL migrations, RLS, storage & Zod checks (14 tests)
 npm run test:phase3  # Admin routes, auth coverage, audit log & Zod checks (8 tests)
+npm run test:phase4  # Variants, pricing, inventory, CSV & security checks (8 tests)
 npm run typecheck    # Strict TypeScript validation
 npm run build        # Production build
 ```
 
-## Manual Supabase Dashboard Setup Required Before Live Launch
+---
 
-1. Create a **dedicated Supabase project** for New Senthil Traders (do not reuse `Srn-web`).
-2. Copy the project URL and publishable/anon key into `.env.local` (and deployment env settings).
-3. Run migrations `001` through `005` in order in the Supabase SQL Editor.
-4. Run `supabase/tests/rls_and_schema_tests.sql` to verify live Postgres RLS, constraints, and buckets.
-5. Upload authentic approved photographs to `product-images`, `category-images`, and `website-assets` buckets.
-6. Create your admin user in Supabase Auth, then set its role securely in both `auth.users.raw_app_meta_data` (`{"role":"admin"}`) and `public.profiles.role = 'admin'`.
-7. Add `NEXT_PUBLIC_SUPABASE_URL` / key to Vercel / hosting environment and re-run `npm run build` & live smoke tests against real database data.
-8. Confirm all pending business details (address, phone, email, WhatsApp, certifications, product grades/prices) before going live.
+## Phase 4 Advanced Product, Pricing & Inventory Management
+
+Implemented on top of Phase 1–3 with atomic Postgres transactions, immutable histories, and strict RLS:
+
+### New Database Tables & Atomic RPCs (`009_phase4_variants_pricing_inventory.sql`)
+- `packaging_types` — Reusable bag/bottle/bulk packaging options (`KG`, `GRAM`, `TON`, `LITRE`, `ML`, `PIECE`, `BAG`), MOQ, bulk quantity, and packaging cost.
+- `product_variants` — Variant SKUs, weights, units, statuses, and trigger-maintained public `stock_status` (`in_stock`, `low_stock`, `out_of_stock`, `inactive`).
+- `product_prices` — Variant pricing by `price_type` (`retail`, `wholesale`, `bulk`, `discount`, `min_selling`, `cost`). Public `anon` read is restricted by RLS to public selling prices only; **`cost` and `min_selling` are never exposed publicly**.
+- `product_price_history` — Immutable audit trail of price changes (admin-only read, written via RPC).
+- `inventory` — `on_hand_quantity`, `reserved_quantity`, generated stored `available_quantity`, `reorder_level`, and `location` (admin-only).
+- `inventory_transactions` — Immutable ledger covering all 9 transaction types (`opening_stock`, `stock_received`, `stock_sold`, `customer_return`, `supplier_return`, `stock_adjustment`, `damaged_stock`, `reserved_stock`, `released_reservation`).
+- **`public.record_inventory_transaction(...)`** — `SECURITY INVOKER` RPC with explicit `private.is_admin()` check and `FOR UPDATE` row lock to prevent concurrent update races and negative inventory.
+- **`public.set_variant_price(...)`** — `SECURITY INVOKER` RPC validating non-negative prices, preventing `discount >= retail`, and writing immutable `product_price_history`.
+
+### New Admin Routes
+| Route | Purpose |
+| --- | --- |
+| `/admin/variants` | Create/edit/delete product variants & packaging types, generate SKUs |
+| `/admin/pricing` | Manage retail/wholesale/bulk/discount/min selling/cost prices & view immutable price history |
+| `/admin/inventory` | Stock overview, low-stock alerts, reorder levels, atomic stock transactions & movement ledger |
+| `/admin/reports` | CSV template download, validated product CSV import (max 200 rows / 2 MB), and formula-safe catalogue/inventory/price list CSV exports |
+
+Additional integrations:
+- **Duplicate Product** action on `/admin/products` (`POST /api/admin/products/[id]/duplicate`) creates an inactive draft with unique SKU/slug and copied EN/TA/ML translations.
+- **Low Stock Alert** banner widget on `/admin/dashboard`.
+- **Public Variants Panel** on `/{locale}/products/{slug}` displays active pack sizes, MOQ, stock availability badges, and approved public prices (never `cost` or `min_selling`).
+
+## Manual Supabase Dashboard Setup Checklist
+
+1. Verify dedicated project (`bzbqcqnjukxcpxvabnwa`) is configured in `.env.local` and hosting env vars (do not reuse `Srn-web`).
+2. Confirm migrations `001`–`010` are applied (already executed on `bzbqcqnjukxcpxvabnwa`).
+3. Enable **Leaked Password Protection** in **Authentication → Providers → Email / Attack Protection** (flagged as an advisory hint by Supabase Security Advisor).
+4. Upload authentic approved product/category/gallery photographs to `product-images`, `category-images`, and `website-assets` buckets via `/admin/media`.
+5. Replace clearly marked demo seed records with verified business prices, opening stock, email, address, business hours, and certifications before going live.
+6. Note: `npm audit` may report upstream starter-package advisories; review periodically when upgrading Next.js/dependencies.

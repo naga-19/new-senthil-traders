@@ -57,7 +57,14 @@ export default async function ContactPage({
           <div className="grid gap-8 lg:grid-cols-12">
             {/* Contact Form */}
             <div className="lg:col-span-7">
-              <ContactForm locale={locale} initialProduct={product ?? ''} categories={categories} />
+              <ContactForm
+                locale={locale}
+                initialProduct={product ?? ''}
+                categories={categories}
+                businessPhone={contactInfo.phone}
+                businessEmail={contactInfo.email}
+                whatsappNumber={contactInfo.whatsappNumber}
+              />
             </div>
 
             {/* Business Details Sidebar */}

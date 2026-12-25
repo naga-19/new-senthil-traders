@@ -16,6 +16,8 @@ import {
   getProductBySlugLocalized,
   getRelatedProductsList,
 } from '@/lib/data-service';
+import { getPublicVariantsByProductSlug } from '@/lib/supabase/variants';
+import PublicVariantsPanel from '@/components/PublicVariantsPanel';
 import ProductImageViewer from '@/components/ProductImageViewer';
 import ProductCard from '@/components/ProductCard';
 import WhatsAppAction from '@/components/WhatsAppAction';
@@ -59,9 +61,10 @@ export default async function ProductDetailPage({
   const { locale, slug } = await params;
   if (!isLocale(locale)) notFound();
 
-  const [product, related] = await Promise.all([
+  const [product, related, variants] = await Promise.all([
     getProductBySlugLocalized(slug, locale),
     getRelatedProductsList(slug, locale, 3),
+    getPublicVariantsByProductSlug(slug),
   ]);
 
   if (!product) notFound();
@@ -205,6 +208,13 @@ export default async function ProductDetailPage({
               </Link>
             </div>
           </div>
+
+          {/* Public Variants, Packaging & Approved Selling Prices (never exposes cost price) */}
+          <PublicVariantsPanel
+            variants={variants}
+            locale={locale}
+            productName={product.name}
+          />
 
           {/* Specifications & Packaging */}
           <div className="mt-14 grid gap-8 lg:grid-cols-12">

@@ -407,6 +407,35 @@ export const en: Dictionary = {
     successTitle: 'Enquiry submitted successfully',
     successBody:
       'Thank you for contacting New Senthil Traders. Your enquiry has been recorded and our team will respond using the contact details provided.',
+    dispatch: {
+      title: 'Also send this enquiry directly via',
+      subtitle:
+        'Your enquiry is always saved to our system. Choose a channel to open your pre-filled details immediately after submitting.',
+      channels: {
+        whatsapp: 'WhatsApp',
+        email: 'Email',
+        sms: 'SMS',
+        none: 'Website only',
+      },
+      submitVia: {
+        whatsapp: 'Submit & Open WhatsApp',
+        email: 'Submit & Open Email',
+        sms: 'Submit & Send SMS',
+        none: 'Submit Enquiry',
+      },
+      directActionsTitle: 'Send or follow up directly',
+      directActionsBody:
+        'Use any option below to share your filled quotation details with our team immediately.',
+      sendWhatsApp: 'Send on WhatsApp',
+      sendEmail: 'Send via Email',
+      sendSms: 'Send via SMS',
+      callNow: 'Call Now',
+      copyDetails: 'Copy Details',
+      copied: 'Copied',
+      popupHint:
+        'If your app did not open automatically, click the button below to send your enquiry.',
+      summaryTitle: 'Submitted enquiry summary',
+    },
     unconfiguredTitle: 'Online form backend pending setup',
     unconfiguredBody:
       'Supabase database credentials are not configured in this Phase 1 preview yet. Once `.env.local` is connected, enquiries will be saved directly to the database.',

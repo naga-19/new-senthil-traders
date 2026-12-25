@@ -1,22 +1,47 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Send, CheckCircle2, AlertCircle, Database, Loader2 } from 'lucide-react';
+import { useState, useEffect, useMemo } from 'react';
+import {
+  Send,
+  CheckCircle2,
+  AlertCircle,
+  Database,
+  Loader2,
+  MessageCircle,
+  Mail,
+  MessageSquare,
+  PhoneCall,
+  Copy,
+  Check,
+  Globe,
+} from 'lucide-react';
 import { getDictionary, type Locale } from '@/lib/i18n';
 import { productCategories } from '@/lib/products';
 import type { LocalizedCategory } from '@/lib/supabase/types';
+import {
+  buildEnquiryMailtoUrl,
+  buildEnquirySmsUrl,
+  buildEnquiryTelUrl,
+  buildEnquiryWhatsAppUrl,
+  formatEnquiryMessage,
+  type EnquiryChannel,
+  type EnquirySharePayload,
+} from '@/lib/enquiry-share';
 
 interface ContactFormProps {
   locale: Locale;
   initialProduct?: string;
   categories?: LocalizedCategory[];
+  businessPhone?: string | null;
+  businessEmail?: string | null;
+  whatsappNumber?: string | null;
 }
 
 type FieldErrors = Partial<Record<'name' | 'phone' | 'email' | 'message', string>>;
 
 type SubmitState =
   | { kind: 'idle' }
-  | { kind: 'success' }
+  | { kind: 'success'; openedChannel: EnquiryChannel }
   | { kind: 'unconfigured'; message: string }
   | { kind: 'error'; message: string };
 
@@ -24,9 +49,30 @@ export default function ContactForm({
   locale,
   initialProduct = '',
   categories,
+  businessPhone = null,
+  businessEmail = null,
+  whatsappNumber = null,
 }: ContactFormProps) {
   const t = getDictionary(locale);
 
+  const hasWhatsApp = Boolean(whatsappNumber && whatsappNumber.replace(/\D/g, '').length >= 10);
+  const hasEmail = Boolean(
+    businessEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(businessEmail.trim()),
+  );
+  const hasSms = Boolean(businessPhone && businessPhone.replace(/\D/g, '').length >= 10);
+
+  const availableChannels = useMemo<EnquiryChannel[]>(() => {
+    const list: EnquiryChannel[] = [];
+    if (hasWhatsApp) list.push('whatsapp');
+    if (hasEmail) list.push('email');
+    if (hasSms) list.push('sms');
+    list.push('none');
+    return list;
+  }, [hasWhatsApp, hasEmail, hasSms]);
+
+  const [selectedChannel, setSelectedChannel] = useState<EnquiryChannel>(
+    hasWhatsApp ? 'whatsapp' : hasEmail ? 'email' : hasSms ? 'sms' : 'none',
+  );
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -36,12 +82,31 @@ export default function ContactForm({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
   const [state, setState] = useState<SubmitState>({ kind: 'idle' });
+  const [lastSubmission, setLastSubmission] = useState<EnquirySharePayload | null>(null);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (initialProduct) {
       setProduct(initialProduct);
     }
   }, [initialProduct]);
+
+  useEffect(() => {
+    if (!availableChannels.includes(selectedChannel)) {
+      setSelectedChannel(availableChannels[0] ?? 'none');
+    }
+  }, [availableChannels, selectedChannel]);
+
+  const shareUrls = useMemo(() => {
+    if (!lastSubmission) return null;
+    return {
+      whatsapp: buildEnquiryWhatsAppUrl(whatsappNumber, lastSubmission),
+      email: buildEnquiryMailtoUrl(businessEmail, lastSubmission),
+      sms: buildEnquirySmsUrl(businessPhone, lastSubmission),
+      tel: buildEnquiryTelUrl(businessPhone),
+      plainText: formatEnquiryMessage(lastSubmission),
+    };
+  }, [lastSubmission, whatsappNumber, businessEmail, businessPhone]);
 
   const validate = (): FieldErrors => {
     const next: FieldErrors = {};
@@ -62,13 +127,48 @@ export default function ContactForm({
     return next;
   };
 
+  const triggerChannel = (channel: EnquiryChannel, payload: EnquirySharePayload) => {
+    if (channel === 'whatsapp') {
+      const url = buildEnquiryWhatsAppUrl(whatsappNumber, payload);
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    } else if (channel === 'email') {
+      const url = buildEnquiryMailtoUrl(businessEmail, payload);
+      if (url) window.location.href = url;
+    } else if (channel === 'sms') {
+      const url = buildEnquirySmsUrl(businessPhone, payload);
+      if (url) window.location.href = url;
+    }
+  };
+
+  const handleCopy = async () => {
+    if (!shareUrls?.plainText) return;
+    try {
+      await navigator.clipboard.writeText(shareUrls.plainText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard API may be unavailable on non-HTTPS origins
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setState({ kind: 'idle' });
+    setCopied(false);
 
     const validationErrors = validate();
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
+
+    const payload: EnquirySharePayload = {
+      name: name.trim(),
+      phone: phone.trim(),
+      email: email.trim() || undefined,
+      product: product.trim() || undefined,
+      quantity: quantity.trim() || undefined,
+      message: message.trim(),
+      locale,
+    };
 
     setBusy(true);
     try {
@@ -76,13 +176,13 @@ export default function ContactForm({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          customer_name: name.trim(),
-          name: name.trim(),
-          phone: phone.trim(),
-          email: email.trim() || undefined,
-          product: product.trim() || undefined,
-          quantity: quantity.trim() || undefined,
-          message: message.trim(),
+          customer_name: payload.name,
+          name: payload.name,
+          phone: payload.phone,
+          email: payload.email,
+          product: payload.product,
+          quantity: payload.quantity,
+          message: payload.message,
           language_code: locale,
           locale,
         }),
@@ -91,6 +191,7 @@ export default function ContactForm({
       const data = await response.json().catch(() => ({}));
 
       if (response.status === 503) {
+        setLastSubmission(payload);
         setState({
           kind: 'unconfigured',
           message: typeof data.error === 'string' ? data.error : t.contact.unconfiguredBody,
@@ -99,6 +200,7 @@ export default function ContactForm({
       }
 
       if (!response.ok) {
+        setLastSubmission(payload);
         setState({
           kind: 'error',
           message: typeof data.error === 'string' ? data.error : t.contact.errorFallback,
@@ -106,18 +208,37 @@ export default function ContactForm({
         return;
       }
 
-      setState({ kind: 'success' });
+      setLastSubmission(payload);
+      setState({ kind: 'success', openedChannel: selectedChannel });
       setName('');
       setPhone('');
       setEmail('');
       setQuantity('');
       setMessage('');
       setErrors({});
+
+      if (selectedChannel !== 'none') {
+        triggerChannel(selectedChannel, payload);
+      }
     } catch {
+      setLastSubmission(payload);
       setState({ kind: 'error', message: t.contact.errorFallback });
     } finally {
       setBusy(false);
     }
+  };
+
+  const showDirectActions =
+    lastSubmission &&
+    shareUrls &&
+    (state.kind === 'success' || state.kind === 'unconfigured' || state.kind === 'error') &&
+    Boolean(shareUrls.whatsapp || shareUrls.email || shareUrls.sms || shareUrls.tel);
+
+  const channelMeta: Record<EnquiryChannel, { icon: typeof MessageCircle; label: string }> = {
+    whatsapp: { icon: MessageCircle, label: t.contact.dispatch.channels.whatsapp },
+    email: { icon: Mail, label: t.contact.dispatch.channels.email },
+    sms: { icon: MessageSquare, label: t.contact.dispatch.channels.sms },
+    none: { icon: Globe, label: t.contact.dispatch.channels.none },
   };
 
   return (
@@ -135,9 +256,14 @@ export default function ContactForm({
           className="mb-6 flex items-start gap-3 rounded-xl border border-forest-200 bg-forest-50 p-4 text-sm text-forest-950"
         >
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-forest-700" aria-hidden="true" />
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="font-semibold">{t.contact.successTitle}</p>
             <p className="mt-1 text-forest-900/80">{t.contact.successBody}</p>
+            {state.openedChannel !== 'none' && (
+              <p className="mt-1.5 text-xs font-medium text-forest-800">
+                {t.contact.dispatch.popupHint}
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -162,6 +288,84 @@ export default function ContactForm({
         >
           <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-red-600" aria-hidden="true" />
           <p>{state.message}</p>
+        </div>
+      )}
+
+      {showDirectActions && (
+        <div className="mb-6 rounded-xl border border-sage-200 bg-sage-50/70 p-4 sm:p-5">
+          <p className="text-sm font-bold text-forest-950">
+            {t.contact.dispatch.directActionsTitle}
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-muted">
+            {t.contact.dispatch.directActionsBody}
+          </p>
+
+          <div className="mt-3.5 flex flex-wrap gap-2.5">
+            {shareUrls.whatsapp && (
+              <a
+                href={shareUrls.whatsapp}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg bg-[#1C8B4C] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#16743E]"
+              >
+                <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {t.contact.dispatch.sendWhatsApp}
+              </a>
+            )}
+            {shareUrls.email && (
+              <a
+                href={shareUrls.email}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-forest-300 bg-white px-4 py-2 text-xs font-semibold text-forest-900 transition-colors hover:bg-forest-50"
+              >
+                <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {t.contact.dispatch.sendEmail}
+              </a>
+            )}
+            {shareUrls.sms && (
+              <a
+                href={shareUrls.sms}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-earth-300 bg-white px-4 py-2 text-xs font-semibold text-earth-900 transition-colors hover:bg-earth-50"
+              >
+                <MessageSquare className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {t.contact.dispatch.sendSms}
+              </a>
+            )}
+            {shareUrls.tel && (
+              <a
+                href={shareUrls.tel}
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-sage-300 bg-white px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-sage-100"
+              >
+                <PhoneCall className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {t.contact.dispatch.callNow}
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border border-sage-300 bg-white px-4 py-2 text-xs font-semibold text-ink transition-colors hover:bg-sage-100"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-4 w-4 shrink-0 text-forest-700" aria-hidden="true" />
+                  {t.contact.dispatch.copied}
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {t.contact.dispatch.copyDetails}
+                </>
+              )}
+            </button>
+          </div>
+
+          <details className="mt-3.5 text-xs text-muted">
+            <summary className="cursor-pointer font-semibold text-forest-900 hover:underline">
+              {t.contact.dispatch.summaryTitle}
+            </summary>
+            <pre className="mt-2 whitespace-pre-wrap break-words rounded-lg border border-sage-200 bg-white p-3 font-sans text-xs leading-relaxed text-ink">
+              {shareUrls.plainText}
+            </pre>
+          </details>
         </div>
       )}
 
@@ -322,6 +526,39 @@ export default function ContactForm({
           )}
         </div>
 
+        {availableChannels.length > 1 && (
+          <fieldset className="rounded-xl border border-sage-200 bg-sage-50/50 p-4">
+            <legend className="px-1 text-xs font-semibold uppercase tracking-wider text-forest-900">
+              {t.contact.dispatch.title}
+            </legend>
+            <p className="mt-0.5 text-xs text-muted">{t.contact.dispatch.subtitle}</p>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+              {availableChannels.map((ch) => {
+                const { icon: Icon, label } = channelMeta[ch];
+                const active = selectedChannel === ch;
+                return (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setSelectedChannel(ch)}
+                    aria-pressed={active}
+                    className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors ${
+                      active
+                        ? ch === 'whatsapp'
+                          ? 'border-[#1C8B4C] bg-[#1C8B4C] text-white'
+                          : 'border-forest-800 bg-forest-800 text-white'
+                        : 'border-sage-200 bg-white text-ink hover:border-forest-300 hover:bg-forest-50'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        )}
+
         <button type="submit" disabled={busy} className="btn-primary w-full sm:w-auto">
           {busy ? (
             <>
@@ -331,7 +568,7 @@ export default function ContactForm({
           ) : (
             <>
               <Send className="h-4 w-4" aria-hidden="true" />
-              {t.contact.submit}
+              {t.contact.dispatch.submitVia[selectedChannel]}
             </>
           )}
         </button>

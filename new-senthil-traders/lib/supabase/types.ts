@@ -27,6 +27,26 @@ export type ActivityEntityType =
   | 'content'
   | 'settings'
   | 'profile';
+export type PackageUnit = 'KG' | 'GRAM' | 'TON' | 'LITRE' | 'ML' | 'PIECE' | 'BAG';
+export type PriceType =
+  | 'retail'
+  | 'wholesale'
+  | 'bulk'
+  | 'min_selling'
+  | 'cost'
+  | 'discount';
+export type StockStatus = 'in_stock' | 'low_stock' | 'out_of_stock';
+export type InventoryTransactionType =
+  | 'opening_stock'
+  | 'stock_received'
+  | 'stock_sold'
+  | 'customer_return'
+  | 'supplier_return'
+  | 'stock_adjustment'
+  | 'damaged_stock'
+  | 'reserved_stock'
+  | 'released_reservation';
+
 export type OrderStatus =
   | 'pending'
   | 'confirmed'
@@ -505,9 +525,307 @@ export interface Database {
         Update: Record<string, never>;
         Relationships: [];
       };
+      packaging_types: {
+        Row: {
+          id: string;
+          name: string;
+          unit: PackageUnit;
+          net_weight: number;
+          packaging_cost: number;
+          min_order_quantity: number;
+          bulk_order_quantity: number | null;
+          is_active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          name: string;
+          unit: PackageUnit;
+          net_weight: number;
+          packaging_cost?: number;
+          min_order_quantity?: number;
+          bulk_order_quantity?: number | null;
+          is_active?: boolean;
+        };
+        Update: {
+          name?: string;
+          unit?: PackageUnit;
+          net_weight?: number;
+          packaging_cost?: number;
+          min_order_quantity?: number;
+          bulk_order_quantity?: number | null;
+          is_active?: boolean;
+        };
+        Relationships: [];
+      };
+      product_variants: {
+        Row: {
+          id: string;
+          product_id: string;
+          packaging_type_id: string | null;
+          sku: string;
+          variant_name: string;
+          weight: number | null;
+          unit: PackageUnit;
+          packaging_label: string | null;
+          packaging_cost: number;
+          min_order_quantity: number;
+          bulk_order_quantity: number | null;
+          image_path: string | null;
+          stock_status: StockStatus;
+          is_active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          product_id: string;
+          packaging_type_id?: string | null;
+          sku: string;
+          variant_name: string;
+          weight?: number | null;
+          unit?: PackageUnit;
+          packaging_label?: string | null;
+          packaging_cost?: number;
+          min_order_quantity?: number;
+          bulk_order_quantity?: number | null;
+          image_path?: string | null;
+          stock_status?: StockStatus;
+          is_active?: boolean;
+        };
+        Update: {
+          packaging_type_id?: string | null;
+          sku?: string;
+          variant_name?: string;
+          weight?: number | null;
+          unit?: PackageUnit;
+          packaging_label?: string | null;
+          packaging_cost?: number;
+          min_order_quantity?: number;
+          bulk_order_quantity?: number | null;
+          image_path?: string | null;
+          is_active?: boolean;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'product_variants_product_id_fkey';
+            columns: ['product_id'];
+            referencedRelation: 'products';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'product_variants_packaging_type_id_fkey';
+            columns: ['packaging_type_id'];
+            referencedRelation: 'packaging_types';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      product_prices: {
+        Row: {
+          id: string;
+          variant_id: string;
+          price_type: PriceType;
+          amount: number;
+          currency: string;
+          effective_from: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          variant_id: string;
+          price_type: PriceType;
+          amount: number;
+          currency?: string;
+          effective_from?: string;
+        };
+        Update: {
+          amount?: number;
+          currency?: string;
+          effective_from?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'product_prices_variant_id_fkey';
+            columns: ['variant_id'];
+            referencedRelation: 'product_variants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      product_price_history: {
+        Row: {
+          id: string;
+          variant_id: string;
+          old_price: number | null;
+          new_price: number;
+          price_type: PriceType;
+          changed_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          variant_id: string;
+          old_price?: number | null;
+          new_price: number;
+          price_type: PriceType;
+          changed_by?: string | null;
+        };
+        Update: Record<string, never>;
+        Relationships: [
+          {
+            foreignKeyName: 'product_price_history_variant_id_fkey';
+            columns: ['variant_id'];
+            referencedRelation: 'product_variants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      inventory: {
+        Row: {
+          id: string;
+          variant_id: string;
+          on_hand_quantity: number;
+          reserved_quantity: number;
+          available_quantity: number;
+          reorder_level: number;
+          location: string;
+          version: number;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          variant_id: string;
+          on_hand_quantity?: number;
+          reserved_quantity?: number;
+          reorder_level?: number;
+          location?: string;
+        };
+        Update: {
+          reorder_level?: number;
+          location?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'inventory_variant_id_fkey';
+            columns: ['variant_id'];
+            referencedRelation: 'product_variants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      inventory_transactions: {
+        Row: {
+          id: string;
+          variant_id: string;
+          transaction_type: InventoryTransactionType;
+          quantity: number;
+          reference: string | null;
+          notes: string | null;
+          on_hand_after: number | null;
+          reserved_after: number | null;
+          created_by: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          variant_id: string;
+          transaction_type: InventoryTransactionType;
+          quantity: number;
+          reference?: string | null;
+          notes?: string | null;
+          on_hand_after?: number | null;
+          reserved_after?: number | null;
+          created_by?: string | null;
+        };
+        Update: Record<string, never>;
+        Relationships: [
+          {
+            foreignKeyName: 'inventory_transactions_variant_id_fkey';
+            columns: ['variant_id'];
+            referencedRelation: 'product_variants';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      record_inventory_transaction: {
+        Args: {
+          p_variant_id: string;
+          p_transaction_type: InventoryTransactionType;
+          p_quantity: number;
+          p_reference?: string | null;
+          p_notes?: string | null;
+          p_allow_negative?: boolean;
+        };
+        Returns: Json;
+      };
+      set_variant_price: {
+        Args: {
+          p_variant_id: string;
+          p_price_type: PriceType;
+          p_amount: number;
+          p_currency?: string;
+          p_effective_from?: string;
+        };
+        Returns: Json;
+      };
+      create_variant_with_inventory: {
+        Args: {
+          p_product_id: string;
+          p_packaging_type_id?: string | null;
+          p_sku: string;
+          p_variant_name: string;
+          p_weight?: number | null;
+          p_unit?: PackageUnit;
+          p_packaging_label?: string | null;
+          p_packaging_cost?: number;
+          p_min_order_quantity?: number;
+          p_bulk_order_quantity?: number | null;
+          p_image_path?: string | null;
+          p_is_active?: boolean;
+          p_reorder_level?: number;
+          p_location?: string;
+        };
+        Returns: Json;
+      };
+      update_variant_with_inventory: {
+        Args: {
+          p_variant_id: string;
+          p_packaging_type_id?: string | null;
+          p_sku: string;
+          p_variant_name: string;
+          p_weight?: number | null;
+          p_unit?: PackageUnit;
+          p_packaging_label?: string | null;
+          p_packaging_cost?: number;
+          p_min_order_quantity?: number;
+          p_bulk_order_quantity?: number | null;
+          p_image_path?: string | null;
+          p_is_active?: boolean;
+          p_reorder_level?: number;
+          p_location?: string;
+        };
+        Returns: Json;
+      };
+      update_inventory_settings: {
+        Args: {
+          p_variant_id: string;
+          p_reorder_level: number;
+          p_location?: string;
+        };
+        Returns: Json;
+      };
+      delete_variant_safely: {
+        Args: {
+          p_variant_id: string;
+        };
+        Returns: Json;
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };

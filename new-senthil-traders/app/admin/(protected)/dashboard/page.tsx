@@ -11,6 +11,7 @@ import {
   Plus,
   ArrowRight,
   Image as ImageIcon,
+  AlertTriangle,
 } from 'lucide-react';
 import { requireAdminPage } from '@/lib/admin/auth';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -51,6 +52,7 @@ export default async function AdminDashboardPage({
     enquiriesRes,
     ordersRes,
     logsRes,
+    lowStockRes,
   ] = await Promise.all([
     supabase.from('products').select('id, is_active, category_id'),
     supabase.from('categories').select('id, name, slug'),
@@ -61,7 +63,14 @@ export default async function AdminDashboardPage({
       .select('id, actor_email, action, summary, created_at')
       .order('created_at', { ascending: false })
       .limit(8),
+    supabase
+      .from('product_variants')
+      .select('id, sku, variant_name, stock_status')
+      .in('stock_status', ['low_stock', 'out_of_stock'])
+      .eq('is_active', true),
   ]);
+
+  const lowStockVariants = lowStockRes.data ?? [];
 
   const allProducts = productsRes.data ?? [];
   const allCategories = categoriesRes.data ?? [];
@@ -177,6 +186,36 @@ export default async function AdminDashboardPage({
           </Card>
         ))}
       </div>
+
+      {/* Low Stock Alert Widget */}
+      {lowStockVariants.length > 0 && (
+        <div
+          role="alert"
+          className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950 sm:flex-row sm:items-center"
+        >
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden="true" />
+            <div>
+              <p className="font-semibold">
+                {lowStockVariants.length} active variant(s) need restocking
+              </p>
+              <p className="text-xs text-amber-900/80">
+                {lowStockVariants
+                  .slice(0, 4)
+                  .map((v) => v.variant_name)
+                  .join(', ')}
+                {lowStockVariants.length > 4 ? '…' : ''}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/admin/inventory"
+            className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-amber-700 px-3.5 text-xs font-semibold text-white hover:bg-amber-800"
+          >
+            Open Inventory
+          </Link>
+        </div>
+      )}
 
       {/* Charts Row */}
       <div className="grid gap-6 lg:grid-cols-2">

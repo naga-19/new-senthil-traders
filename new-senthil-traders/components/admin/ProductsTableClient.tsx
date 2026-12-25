@@ -11,6 +11,7 @@ import {
   ExternalLink,
   CheckSquare,
   Star,
+  Copy,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -107,6 +108,23 @@ export default function ProductsTableClient({
       router.refresh();
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Bulk update failed.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDuplicate = async (prod: AdminProductRow) => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/products/${prod.id}/duplicate`, {
+        method: 'POST',
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error || 'Duplicate failed.');
+      notify(`Duplicated as draft "${j.slug}".`, 'success');
+      router.refresh();
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Duplicate failed.', 'error');
     } finally {
       setBusy(false);
     }
@@ -305,6 +323,16 @@ export default function ProductsTableClient({
                         >
                           <Pencil className="h-4 w-4" />
                         </Link>
+                        <button
+                          type="button"
+                          onClick={() => handleDuplicate(prod)}
+                          disabled={busy}
+                          aria-label={`Duplicate ${prod.name_en}`}
+                          title="Duplicate product"
+                          className="rounded-lg p-2 text-earth-700 hover:bg-earth-50 disabled:opacity-50"
+                        >
+                          <Copy className="h-4 w-4" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(prod)}
